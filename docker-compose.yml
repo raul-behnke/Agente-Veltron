@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: veltron_postgres
+    environment:
+      POSTGRES_USER: veltron
+      POSTGRES_PASSWORD: veltron
+      POSTGRES_DB: veltron_agent
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U veltron -d veltron_agent"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

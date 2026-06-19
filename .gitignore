@@ -1,0 +1,19 @@
+# secrets / dados / runtime (nunca versionar)
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.db
+*.sqlite*
+data/
+postgres_data/
+venv/
+.venv*/
+__pycache__/
+*.pyc
+logs/
+*.log
+*.pem
+webhook_dumps/
+.pytest_cache/
+*.egg-info/
