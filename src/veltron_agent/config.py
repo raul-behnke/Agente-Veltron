@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     faq_cache_ttl_seconds: int = 300
     stock_cache_ttl_seconds: int = 300
 
+    # Câmbio p/ custo de eventos (USD→BRL). Configurável por env.
+    usd_to_brl: float = 5.40
+
     # Limits
     conversation_history_limit: int = 100
     responder_max_bubbles: int = 3

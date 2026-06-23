@@ -20,9 +20,11 @@ async def lifespan(app: FastAPI):
         # init_schema chega na Fase 2 (db.sessions). Import tardio e tolerante.
         if ok:
             try:
+                from veltron_agent.db.events import seed_pricing
                 from veltron_agent.db.sessions import init_schema
 
                 await init_schema()
+                await seed_pricing()
                 log.info("db_schema_ready")
             except ModuleNotFoundError:
                 log.info("db_schema_skip", reason="sessions module not built yet")
