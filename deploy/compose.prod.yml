@@ -1,0 +1,46 @@
+# Produção: app (1 instância — sem Redis, estado in-process) + postgres + nginx
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: veltron_postgres_prod
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-veltron}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-veltron_agent}
+    volumes:
+      - veltron_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-veltron} -d ${POSTGRES_DB:-veltron_agent}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: veltron_app_prod
+    env_file: ../.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: veltron_nginx_prod
+    depends_on:
+      - app
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    restart: unless-stopped
+
+volumes:
+  veltron_pgdata:

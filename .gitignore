@@ -16,4 +16,8 @@ logs/
 *.pem
 webhook_dumps/
 .pytest_cache/
+.ruff_cache/
 *.egg-info/
+
+# Questionário com PIT token embutido — nunca versionar (rotacionar token)
+faq-Scooters.html

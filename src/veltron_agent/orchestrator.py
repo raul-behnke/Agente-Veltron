@@ -10,11 +10,13 @@ import random
 
 import structlog
 
+from veltron_agent import usage as usage_sink
 from veltron_agent.agent import guards as guards_mod
 from veltron_agent.agent import question_planner as qp
 from veltron_agent.agent import updater as updater_mod
 from veltron_agent.agent.schemas import SessionState
 from veltron_agent.config import settings
+from veltron_agent.db import events as events_db
 from veltron_agent.db import sessions
 from veltron_agent.ghl import conversations
 from veltron_agent.metrics import TURNS_TOTAL
@@ -44,6 +46,7 @@ def process_turn(contact_id: str, message_text: str, *, phone: str | None = None
 
 
 async def _run_turn(contact_id: str, message_text: str, phone: str | None) -> None:
+    usage_sink.start_turn()
     try:
         await _run_turn_inner(contact_id, message_text, phone)
     except asyncio.CancelledError:
@@ -157,11 +160,33 @@ async def _run_turn_inner(contact_id: str, message_text: str, phone: str | None)
             phone=phone,
         )
 
-    # 12) Persiste + métrica.
+    # 12) Persiste + métrica + telemetria de custo.
     orm.state = state.model_dump()
     orm.terminal_reason = state.terminal_reason
     await sessions.save(orm)
     TURNS_TOTAL.labels(stage=state.stage, intent=update.intent).inc()
+    await _flush_usage_events(contact_id, state.conversation_id)
+
+
+async def _flush_usage_events(contact_id: str, conversation_id: str | None) -> None:
+    """Drena o sink de uso do turno → agent_events com custo USD/BRL."""
+    if not settings.telemetry_events_enabled:
+        usage_sink.drain()
+        return
+    for rec in usage_sink.drain():
+        try:
+            await events_db.emit_event(
+                "whisper_transcription" if rec.component == "whisper" else "llm_call",
+                contact_id=contact_id,
+                conversation_id=conversation_id,
+                payload={"component": rec.component, "latency_ms": rec.latency_ms},
+                model=rec.model,
+                prompt_tokens=rec.tokens_input,
+                completion_tokens=rec.tokens_output,
+                whisper_seconds=rec.audio_seconds or 0.0,
+            )
+        except Exception as e:  # noqa: BLE001
+            log.error("usage_event_emit_failed", component=rec.component, error=str(e))
 
 
 async def _send_bubbles(contact_id: str, result: team_runner.TurnResult) -> None:
