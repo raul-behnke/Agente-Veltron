@@ -1,0 +1,119 @@
+{
+  "_nota": "Seed de inventário p/ GHL Custom Value (ghl_stock_custom_value_id). Preços varejo de modelos.txt; preco_atacado PENDENTE confirmação dos donos.",
+  "modelos": [
+    {
+      "id": "v8",
+      "modelo": "V8",
+      "status": "ATIVO",
+      "disponivel": true,
+      "cores": ["preto", "azul", "vermelho"],
+      "preco_varejo": 6590,
+      "preco_atacado": null,
+      "ficha_tecnica": {
+        "potencia": "1000W",
+        "bateria": "lítio removível",
+        "autonomia": "média 50 km",
+        "velocidade": "até 45 km/h",
+        "carga_util": "até 150 kg",
+        "extras": "suspensão hidráulica dianteira, 3 velocidades, freio a disco hidráulico, modo pedal, carga 5-7h, resistente à chuva"
+      },
+      "fotos": [],
+      "videos": []
+    },
+    {
+      "id": "v8pro",
+      "modelo": "V8 PRO",
+      "status": "ATIVO",
+      "disponivel": true,
+      "cores": ["preto", "azul", "vermelho"],
+      "preco_varejo": 6990,
+      "preco_atacado": null,
+      "ficha_tecnica": {
+        "potencia": "1000W",
+        "bateria": "lítio removível",
+        "autonomia": "até 60 km",
+        "velocidade": "até 45 km/h",
+        "carga_util": "até 150 kg",
+        "extras": "suspensão hidráulica dianteira + dupla traseira, banco inteiriço, freio a disco hidráulico, modo pedal, carga 5-7h, resistente à chuva"
+      },
+      "fotos": [],
+      "videos": []
+    },
+    {
+      "id": "x11",
+      "modelo": "X11",
+      "status": "ATIVO",
+      "disponivel": true,
+      "cores": [],
+      "preco_varejo": 6990,
+      "preco_atacado": null,
+      "ficha_tecnica": {
+        "potencia": "1000W",
+        "bateria": "lítio 20Ah",
+        "autonomia": "até 50 km",
+        "velocidade": "até 32 km/h (desbloqueável)",
+        "carga_util": "até 180 kg (2 pessoas)",
+        "extras": "tecnologia NFC, 3 modos de velocidade"
+      },
+      "fotos": [],
+      "videos": []
+    },
+    {
+      "id": "x14",
+      "modelo": "X14",
+      "status": "ATIVO",
+      "disponivel": true,
+      "cores": [],
+      "preco_varejo": 7490,
+      "preco_atacado": null,
+      "ficha_tecnica": {
+        "potencia": "1000W",
+        "bateria": "lítio 20Ah",
+        "autonomia": "até 50 km",
+        "velocidade": "até 32 km/h (desbloqueável)",
+        "carga_util": "até 200 kg (2 pessoas)",
+        "extras": "sistema de ré, sensor de descanso, sistema Park"
+      },
+      "fotos": [],
+      "videos": []
+    },
+    {
+      "id": "x13",
+      "modelo": "X13",
+      "status": "ATIVO",
+      "disponivel": true,
+      "cores": [],
+      "preco_varejo": 7490,
+      "preco_atacado": null,
+      "ficha_tecnica": {
+        "potencia": "1000W",
+        "bateria": "lítio 20Ah",
+        "autonomia": "até 50 km",
+        "velocidade": "até 32 km/h (desbloqueável)",
+        "carga_util": "até 200 kg (2 pessoas)",
+        "extras": "tecnologia NFC, Bluetooth, sistema Park, ré, 3 modos de velocidade"
+      },
+      "fotos": [],
+      "videos": []
+    },
+    {
+      "id": "jetturbobau",
+      "modelo": "JET TURBO COM BAÚ",
+      "status": "ATIVO",
+      "disponivel": true,
+      "cores": [],
+      "preco_varejo": 7990,
+      "preco_atacado": null,
+      "ficha_tecnica": {
+        "potencia": "1000W",
+        "bateria": "lítio 20Ah",
+        "autonomia": "até 50 km",
+        "velocidade": "até 32 km/h (desbloqueável)",
+        "carga_util": "até 200 kg (2 pessoas)",
+        "extras": "baú incluso, 3 modos de velocidade"
+      },
+      "fotos": [],
+      "videos": []
+    }
+  ]
+}

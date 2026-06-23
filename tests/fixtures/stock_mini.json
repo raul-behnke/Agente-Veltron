@@ -1,0 +1,53 @@
+{
+  "modelos": [
+    {
+      "id": "x11",
+      "modelo": "X11",
+      "status": "ATIVO",
+      "disponivel": true,
+      "cores": ["preta", "vermelha"],
+      "preco_varejo": 6990,
+      "preco_atacado": 6300,
+      "ficha_tecnica": {
+        "potencia": "1000W",
+        "bateria": "lítio 20Ah removível",
+        "autonomia": "até 50 km",
+        "velocidade": "até 32 km/h",
+        "carga_util": "até 180 kg"
+      },
+      "fotos": ["https://cdn.veltron/x11-preta.jpg"],
+      "videos": [],
+      "observacao": "Consultar lote atual antes de confirmar retirada."
+    },
+    {
+      "id": "x14",
+      "modelo": "X14",
+      "status": "ATIVO",
+      "disponivel": true,
+      "cores": ["preta", "azul"],
+      "preco_varejo": 7490,
+      "preco_atacado": 6800,
+      "ficha_tecnica": {
+        "potencia": "1000W",
+        "bateria": "lítio 20Ah removível",
+        "autonomia": "até 50 km",
+        "velocidade": "até 32 km/h",
+        "carga_util": "até 200 kg"
+      },
+      "fotos": [],
+      "videos": []
+    },
+    {
+      "id": "g22",
+      "modelo": "G22",
+      "status": "INATIVO",
+      "disponivel": false,
+      "cores": ["preta"],
+      "preco_varejo": 8990,
+      "preco_atacado": null,
+      "ficha_tecnica": {"potencia": "1000W"},
+      "fotos": [],
+      "videos": []
+    }
+  ]
+}
