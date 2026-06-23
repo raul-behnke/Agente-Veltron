@@ -40,9 +40,23 @@ def test_ignores_no_contact(client):
     assert r.json()["status"] == "ignored"
 
 
-def test_ignores_not_gated(client):
+def test_ignores_not_gated(client, monkeypatch):
+    async def fake_contact(cid, **kw):
+        return {"tags": ["outra-tag"]}  # contato sem a tag de gate
+
+    monkeypatch.setattr(inbound_mod.contacts, "get_contact", fake_contact)
     r = _post(client, {"contactId": "ct1", "body": "oi", "tags": ["outra-tag"]})
     assert r.json()["reason"] == "not_agent_gated"
+
+
+def test_gated_via_contact_fallback(client, monkeypatch):
+    # payload sem tags, mas contato tem a tag → aceita (caso real GHL)
+    async def fake_contact(cid, **kw):
+        return {"tags": ["agente-ia"]}
+
+    monkeypatch.setattr(inbound_mod.contacts, "get_contact", fake_contact)
+    r = _post(client, {"contactId": "ct1", "body": "quero scooter"})
+    assert r.json()["status"] == "accepted"
 
 
 def test_accepts_gated(client):

@@ -43,9 +43,11 @@ def _is_audio(payload: dict, attachments: list[str]) -> bool:
 
 async def _is_agent_gated(contact_id: str, tags: list[str] | None) -> bool:
     """Só responde se o contato tem a tag agente-ia (gate de controle)."""
-    gate = settings.ghl_tag_agent_gate
-    if tags is not None:
-        return gate in [str(t).lower() for t in tags]
+    gate = settings.ghl_tag_agent_gate.lower()
+    # 1) Tag no payload do webhook (rápido).
+    if tags and gate in [str(t).lower() for t in tags]:
+        return True
+    # 2) Fallback: busca tags no contato (payload do GHL nem sempre traz tags).
     try:
         contact = await contacts.get_contact(contact_id)
         ctags = contact.get("tags") or (contact.get("contact") or {}).get("tags") or []
