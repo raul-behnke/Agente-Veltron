@@ -91,6 +91,8 @@ async def run_team_turn(
         next_question_hint=qp.question_hint(next_field),
         identity_text=guard_outcome.ai_identity_text,
         already_greeted=state.greeted,
+        tom_turno=_tom_turno(update.sentiment),
+        last_user_text=user_text,
     )
     seq = vera.enforce_card_contract(seq, has_cards)
     seq = vera.enforce_no_repeat_greeting(seq, state.greeted)
@@ -117,6 +119,15 @@ def _compose_bubbles(seq: BubbleSequence, cards: list[str]) -> list[str]:
     if seq.fechamento.strip():
         out.append(seq.fechamento.strip())
     return out
+
+
+def _tom_turno(sentiment: str) -> str:
+    """Mapeia sentimento → tom da Vera (espelha dispatch_deterministic)."""
+    if sentiment in ("negativo", "irritado"):
+        return "cauteloso"
+    if sentiment == "positivo":
+        return "entusiasmado"
+    return "neutro"
 
 
 def _state_summary(state: SessionState, update: StateUpdate) -> dict[str, Any]:

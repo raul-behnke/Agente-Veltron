@@ -9,17 +9,18 @@ from __future__ import annotations
 from veltron_agent.agent.schemas import SessionState, compute_missing
 
 # Sugestão de pergunta por campo (Vera reescreve no tom; isto é fallback/guia).
+# Assunto da próxima pergunta (Vera reescreve no tom dela, de forma natural).
 QUESTION_HINTS: dict[str, str] = {
-    "perfil": "É para uso próprio ou você trabalha com revenda?",
-    "finalidade": "Vai usar mais para trabalho, lazer ou uso do dia a dia?",
-    "modelo_interesse": "Já tem algum modelo em mente ou quer uma indicação?",
-    "modelo_interesse_confirmado": "Fechamos nesse modelo então?",
-    "forma_pagamento": "Pretende pagar no Pix ou no cartão?",
-    "cidade": "Você é de qual cidade?",
-    "nome": "Como é seu nome?",
-    "cnpj": "Tem CNPJ para a condição de lojista?",
-    "ja_trabalha_motos": "Você já trabalha com motos elétricas?",
-    "quantidade_unidades": "Quantas unidades você pretende levar?",
+    "perfil": "é pra ele mesmo usar ou pra revender",
+    "finalidade": "se vai usar pra trabalho, lazer ou no dia a dia",
+    "modelo_interesse": "se ele já tem algum modelo no radar ou quer indicação",
+    "modelo_interesse_confirmado": "se fecha nesse modelo mesmo",
+    "forma_pagamento": "como prefere pagar (Pix ou cartão)",
+    "cidade": "de qual cidade ele é",
+    "nome": "o nome dele",
+    "cnpj": "se ele tem CNPJ pra condição de lojista",
+    "ja_trabalha_motos": "se já trabalha com motos elétricas",
+    "quantidade_unidades": "quantas unidades pretende levar",
 }
 
 
