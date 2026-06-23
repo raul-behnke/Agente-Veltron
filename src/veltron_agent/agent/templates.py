@@ -18,12 +18,11 @@ _FICHA_LABELS = [
 
 
 def price_for_profile(model: dict[str, Any], perfil: str | None) -> int | None:
-    """Preço conforme perfil. lojista→atacado (fallback varejo); senão varejo."""
-    varejo = model.get("preco_varejo")
-    atacado = model.get("preco_atacado")
+    """Preço conforme perfil. lojista→atacado; sem atacado → None (consultar,
+    nunca mostra varejo disfarçado de atacado). Consumidor/None → varejo."""
     if perfil and perfil.lower() == "lojista":
-        return atacado if atacado is not None else varejo
-    return varejo
+        return model.get("preco_atacado")  # None → "consultar" → handoff comercial
+    return model.get("preco_varejo")
 
 
 def _fmt_price(value: int | None) -> str:

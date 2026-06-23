@@ -95,11 +95,18 @@ async def test_render_card_price_by_profile():
     assert "Motor: 1000W" in card_consumidor
 
 
-async def test_render_card_lojista_fallback_to_varejo():
-    # g22 não tem preco_atacado → cai p/ varejo
+async def test_render_card_lojista_sem_atacado_mostra_consultar():
+    # g22 não tem preco_atacado → "consultar" (nunca varejo disfarçado de atacado)
     g22 = await inventory.get_model_details("g22")
     card = templates.render_model_card(g22, "lojista")
-    assert "R$ 8.990" in card
+    assert "consultar" in card
+    assert "R$ 8.990" not in card  # não vaza varejo como atacado
+
+
+async def test_render_card_lojista_com_atacado():
+    x11 = await inventory.get_model_details("x11")
+    card = templates.render_model_card(x11, "lojista")
+    assert "R$ 6.300" in card  # atacado real da base
 
 
 async def test_render_model_list():
