@@ -90,8 +90,10 @@ async def run_team_turn(
         faq_yaml=faq_yaml,
         next_question_hint=qp.question_hint(next_field),
         identity_text=guard_outcome.ai_identity_text,
+        already_greeted=state.greeted,
     )
     seq = vera.enforce_card_contract(seq, has_cards)
+    seq = vera.enforce_no_repeat_greeting(seq, state.greeted)
 
     return TurnResult(
         bubbles=_compose_bubbles(seq, cards),

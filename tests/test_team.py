@@ -131,6 +131,32 @@ def test_enforce_card_contract_strips_lies():
     assert clean.fechamento == "É pra uso próprio?"
 
 
+# --- Vera saudação não repete ---
+
+
+def test_is_greeting():
+    assert vera._is_greeting("Olá! Como posso ajudar?")
+    assert vera._is_greeting("Bom dia, tudo bem?")
+    assert not vera._is_greeting("Qual modelo você prefere?")
+
+
+def test_enforce_no_repeat_greeting_strips_when_greeted():
+    seq = BubbleSequence(
+        abertura="Olá! Como posso ajudar você hoje?",
+        bolhas_extras=["Boa escolha"],
+        fechamento="Já tem um modelo em mente?",
+    )
+    clean = vera.enforce_no_repeat_greeting(seq, already_greeted=True)
+    assert clean.abertura is None
+    assert clean.fechamento == "Já tem um modelo em mente?"  # pergunta preservada
+
+
+def test_enforce_no_repeat_greeting_keeps_on_first_turn():
+    seq = BubbleSequence(abertura="Olá! Bem-vindo à Veltron.", fechamento="É pra trabalho?")
+    clean = vera.enforce_no_repeat_greeting(seq, already_greeted=False)
+    assert clean.abertura == "Olá! Bem-vindo à Veltron."  # 1º turno mantém saudação
+
+
 # --- run_team_turn ---
 
 

@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from unidecode import unidecode
+
 from veltron_agent import llm
 from veltron_agent.config import settings
 from veltron_agent.team.schemas import BubbleSequence
@@ -23,6 +25,9 @@ PERSONA:
 transparente fornecida em identity_text (se presente).
 
 REGRAS DURAS:
+- SAUDAÇÃO SÓ UMA VEZ: se already_greeted=true, NÃO cumprimente de novo ("Olá", \
+"Oi", "Bom dia", "Como posso ajudar"). Já está no meio da conversa — vá direto ao \
+ponto, reaja ao que o lead disse e faça a próxima pergunta.
 - Respostas curtas: no máximo 3 bolhas. Sempre termine com UMA pergunta que \
 avança o funil (use next_question_hint como guia, reescreva no seu tom).
 - NUNCA invente dados técnicos, autonomia, potência, velocidade, garantia, \
@@ -57,11 +62,13 @@ async def run_vera(
     identity_text: str | None = None,
     forced_text: str | None = None,
     acknowledge_hint: str | None = None,
+    already_greeted: bool = False,
 ) -> BubbleSequence:
     """Gera a sequência de bolhas da Vera (LLM)."""
     payload = {
         "state": state_summary,
         "has_cards": has_cards,
+        "already_greeted": already_greeted,
         "faq_yaml": faq_yaml,
         "next_question_hint": next_question_hint,
         "identity_text": identity_text,
@@ -109,4 +116,36 @@ def enforce_card_contract(seq: BubbleSequence, has_cards: bool) -> BubbleSequenc
     clean.bolhas_extras = [
         b for b in clean.bolhas_extras if not violates_card_contract(b, has_cards)
     ]
+    return clean
+
+
+# Saudações de abertura — proibidas após o 1º turno (camada de código).
+_GREETING_PHRASES = (
+    "ola",
+    "oi ",
+    "oi!",
+    "oi,",
+    "bom dia",
+    "boa tarde",
+    "boa noite",
+    "como posso ajudar",
+    "como posso te ajudar",
+    "seja bem",
+    "tudo bem",
+)
+
+
+def _is_greeting(text: str) -> bool:
+    low = unidecode(text or "").strip().lower()
+    return any(low.startswith(p) or p in low for p in _GREETING_PHRASES)
+
+
+def enforce_no_repeat_greeting(seq: BubbleSequence, already_greeted: bool) -> BubbleSequence:
+    """Após o 1º turno, remove saudação repetida da abertura/bolhas."""
+    if not already_greeted:
+        return seq
+    clean = seq.model_copy(deep=True)
+    if clean.abertura and _is_greeting(clean.abertura):
+        clean.abertura = None
+    clean.bolhas_extras = [b for b in clean.bolhas_extras if not _is_greeting(b)]
     return clean
