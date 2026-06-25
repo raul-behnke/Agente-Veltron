@@ -8,7 +8,7 @@ from veltron_agent import llm
 from veltron_agent.agent.guards import GuardOutcome, PriceDecision
 from veltron_agent.agent.schemas import Collected, SessionState, StateUpdate
 from veltron_agent.team import inventory_expert, runner, vera
-from veltron_agent.team.schemas import BubbleSequence, InventoryDecision
+from veltron_agent.team.schemas import BubbleSequence, InventoryDecision, Recomendacao
 
 STOCK = json.loads(
     (pathlib.Path(__file__).parent / "fixtures" / "stock_mini.json").read_text()
@@ -58,6 +58,62 @@ def test_no_signal_generic():
     )
 
 
+def test_signal_proativo_perfil_e_finalidade():
+    # Perfil E finalidade definidos → apresenta proativo.
+    st = SessionState(collected=Collected(perfil="consumidor_final", finalidade="trabalho"))
+    assert runner.detect_inventory_signal(st, StateUpdate(), "quero uma scooter", ["X11"])
+
+
+def test_no_signal_so_perfil_sem_finalidade():
+    # Só perfil, sem finalidade → ainda qualifica, NÃO apresenta cedo.
+    st = SessionState(collected=Collected(perfil="consumidor_final"))
+    assert not runner.detect_inventory_signal(st, StateUpdate(), "pra mim", ["X11"])
+
+
+def test_modelo_em_foco_por_keyword_traz_preco():
+    nome = STOCK[0]["modelo"]
+    st = SessionState(collected=Collected(perfil="consumidor_final"))
+    foco = runner._modelo_em_foco(
+        st, StateUpdate(), f"quanto faz essa {nome}?", STOCK, "consumidor_final"
+    )
+    assert foco and foco["modelo"] == nome
+    assert "preco" in foco and foco["preco"].startswith("R$")
+    assert "ficha_tecnica" in foco
+
+
+def test_modelo_em_foco_lojista_preco_atacado():
+    # Lojista vê preço de atacado quando existe; sem atacado seria "consultar".
+    m = STOCK[0]
+    nome = m["modelo"]
+    st = SessionState(collected=Collected(perfil="lojista"))
+    foco = runner._modelo_em_foco(st, StateUpdate(), f"{nome} no atacado?", STOCK, "lojista")
+    esperado = "consultar" if m.get("preco_atacado") is None else "R$"
+    assert foco and esperado in foco["preco"]
+
+
+def test_modelo_em_foco_perfil_none_traz_preco_varejo():
+    # Perfil desconhecido → preço varejo presente (anti-alucinação de preço).
+    m = STOCK[0]
+    nome = m["modelo"]
+    foco = runner._modelo_em_foco(SessionState(), StateUpdate(), f"quanto a {nome}?", STOCK, None)
+    esperado = f"R$ {m['preco_varejo']:,.0f}".replace(",", ".")
+    assert foco and foco["preco"] == esperado
+
+
+def test_modelo_em_foco_none_sem_modelo():
+    st = SessionState(collected=Collected(perfil="consumidor_final"))
+    assert runner._modelo_em_foco(st, StateUpdate(), "bom dia", STOCK, "consumidor_final") is None
+
+
+def test_no_signal_apos_lineup_apresentado():
+    # Já apresentou o lineup → não re-apresenta em turno genérico.
+    st = SessionState(
+        collected=Collected(perfil="consumidor_final", finalidade="trabalho"),
+        lineup_apresentado=True,
+    )
+    assert not runner.detect_inventory_signal(st, StateUpdate(), "ok obrigado", ["X11"])
+
+
 # --- validate_inventory_decision (blindagem) ---
 
 
@@ -96,6 +152,43 @@ def test_collect_media():
     assert videos == []
 
 
+# --- consultivo: recomendações + finalidade ---
+
+
+def test_validate_sincroniza_recomendacoes_em_selecionados():
+    mid = STOCK[0]["id"]
+    d = InventoryDecision(
+        action="mostrar_card",
+        recomendacoes=[Recomendacao(id=mid, motivo="aguenta 200kg"),
+                       Recomendacao(id="fantasma", motivo="x")],
+    )
+    out = inventory_expert.validate_inventory_decision(d, {m["id"] for m in STOCK})
+    # filtra id inválido e deriva modelos_selecionados das recomendações válidas.
+    assert [r.id for r in out.recomendacoes] == [mid]
+    assert out.modelos_selecionados == [mid]
+    assert out.action == "mostrar_card"
+
+
+def test_modelos_recomendados_traz_motivo_preco_ficha():
+    mid = STOCK[0]["id"]
+    dec = InventoryDecision(
+        action="mostrar_card", modelos_selecionados=[mid],
+        recomendacoes=[Recomendacao(id=mid, motivo="ideal pra entrega")],
+    )
+    recs = runner._modelos_recomendados(dec, STOCK, "consumidor_final")
+    assert len(recs) == 1
+    r = recs[0]
+    assert r["motivo"] == "ideal pra entrega"
+    assert r["preco"].startswith("R$")
+    assert r["ficha_tecnica"]
+
+
+def test_expert_prompt_inclui_finalidade_e_ficha():
+    user = inventory_expert._build_user_prompt(STOCK, "consumidor_final", "trabalho", "ctx")
+    assert "FINALIDADE DO LEAD: trabalho" in user
+    assert "ficha_tecnica" in user
+
+
 # --- run_inventory_expert retry/fallback ---
 
 
@@ -109,6 +202,29 @@ async def test_expert_fallback_on_failure(monkeypatch):
     )
     assert out.action == "nao_mostrar"
     assert "falha_expert" in out.motivo
+
+
+async def test_run_team_turn_lojista_recomenda_via_texto(monkeypatch):
+    # mostrar_card → consultivo por TEXTO (sem ficha-template). Vera apresenta.
+    mid = STOCK[0]["id"]
+    _mock_llm(
+        monkeypatch,
+        decision=InventoryDecision(
+            action="mostrar_card",
+            recomendacoes=[Recomendacao(id=mid, motivo="aguenta bastante peso")],
+        ),
+        bubbles=BubbleSequence(fechamento="Qual te interessou?"),
+    )
+    state = SessionState(greeted=True, collected=Collected(perfil="lojista"))
+    update = StateUpdate(intent="apresentar", collected=Collected(perfil="lojista"))
+    guard = GuardOutcome(price=PriceDecision("nenhum"))
+    res = await runner.run_team_turn(
+        state=state, update=update, user_text="quero ver os modelos",
+        inventory=STOCK, guard_outcome=guard,
+    )
+    # Recomendação NÃO vira ficha-template; Vera apresenta (bolhas mockadas presentes).
+    assert not res.cards
+    assert "Qual te interessou?" in res.bubbles
 
 
 # --- Vera contrato anti-mentira ---
@@ -191,9 +307,10 @@ async def test_team_perfil_none_suppresses_cards(monkeypatch):
 
 
 async def test_team_shows_cards_when_varejo(monkeypatch):
+    # mostrar_lista (visão geral) ainda renderiza o template enxuto com preço varejo.
     _mock_llm(
         monkeypatch,
-        decision=InventoryDecision(action="mostrar_card", modelos_selecionados=["x11"]),
+        decision=InventoryDecision(action="mostrar_lista"),
         bubbles=BubbleSequence(abertura="Boa!", fechamento="Fechamos nesse?"),
     )
     go = GuardOutcome(price=PriceDecision("varejo"))

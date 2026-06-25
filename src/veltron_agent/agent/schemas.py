@@ -111,6 +111,7 @@ class SessionState(BaseModel):
     modelo_origem: str | None = None
     collected: Collected = Field(default_factory=Collected)
     models_shown: list[str] = Field(default_factory=list)
+    lineup_apresentado: bool = False
     last_card_external_id: str | None = None
     humano_solicitado_count: int = 0
     ai_identity_asked_count: int = 0

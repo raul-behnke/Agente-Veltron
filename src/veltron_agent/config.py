@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     openai_api_key: str
     openai_model_updater: str = "gpt-4o-mini"
     openai_model_vera: str = "gpt-4o-mini"  # responder (persona sem nome exposto)
+    openai_model_editor: str = "gpt-4o-mini"  # editor de estilo (polimento humano)
     openai_model_modelo_expert: str = "gpt-4o-mini"  # especialista de inventário
     openai_model_whisper: str = "whisper-1"
 

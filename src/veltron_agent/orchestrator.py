@@ -45,6 +45,62 @@ def process_turn(contact_id: str, message_text: str, *, phone: str | None = None
     return task
 
 
+# Saudação fixa (1ª mensagem). Curta e calorosa + pergunta de perfil.
+GREETING_BUBBLES = [
+    "Opa, tudo bem? Seja bem-vindo à Veltron ⚡",
+    "Você tá pensando numa scooter pra você mesmo ou pra revender?",
+]
+
+
+def process_greet(contact_id: str, *, phone: str | None = None) -> asyncio.Task:
+    """Agenda a saudação proativa (lead entrou no workflow, sem msg). Preempção idem turno."""
+    cancel_existing(contact_id)
+    task = asyncio.ensure_future(_run_greet(contact_id, phone))
+    _TASKS[contact_id] = task
+    return task
+
+
+async def _run_greet(contact_id: str, phone: str | None) -> None:
+    usage_sink.start_turn()
+    try:
+        await _run_greet_inner(contact_id, phone)
+    except asyncio.CancelledError:
+        log.info("greet_cancelled", contact_id=contact_id)
+        raise
+    except Exception as e:  # noqa: BLE001 — escala defensivo
+        log.error("greet_failed", contact_id=contact_id, error=str(e))
+        await _defensive_handoff(contact_id, phone)
+
+
+async def _run_greet_inner(contact_id: str, phone: str | None) -> None:
+    # 1) Estado. Não saúda de novo se terminal ou já saudado.
+    orm = await sessions.load_or_new(contact_id)
+    if orm.terminal_reason:
+        log.info("greet_skip_terminal", contact_id=contact_id, reason=orm.terminal_reason)
+        return
+    state = _load_state(orm)
+    if state.greeted:
+        log.info("greet_skip_already_greeted", contact_id=contact_id)
+        return
+
+    # 2) conversation_id (sem histórico — é o 1º contato).
+    state.conversation_id = (
+        state.conversation_id
+        or await conversations.get_latest_conversation_id(contact_id)
+    )
+
+    # 3) Saudação DETERMINÍSTICA (template fixo, sem LLM): abertura confiável e
+    #    consistente, sem o editor de estilo enxugar as boas-vindas.
+    await _send_bubbles(contact_id, team_runner.TurnResult(bubbles=list(GREETING_BUBBLES)))
+    state.greeted = True
+
+    # 4) Persiste + métrica.
+    orm.state = state.model_dump()
+    orm.terminal_reason = state.terminal_reason
+    await sessions.save(orm)
+    TURNS_TOTAL.labels(stage=state.stage, intent="qualificar").inc()
+
+
 async def _run_turn(contact_id: str, message_text: str, phone: str | None) -> None:
     usage_sink.start_turn()
     try:
@@ -115,11 +171,13 @@ async def _run_turn_inner(contact_id: str, message_text: str, phone: str | None)
     )
     state = updater_mod.merge_into_state(state, update)
 
-    # 6) Dispatch determinístico (faq quando dúvida).
+    # 6) Dispatch determinístico (faq quando dúvida ou tópico operacional).
     disp = dispatch_deterministic(state, update)
-    faq_yaml = ""
-    if disp["is_duvida"]:
+    faq_topics = {"duvida_operacional", "fora_escopo"}
+    if disp["is_duvida"] or (faq_topics & set(update.topics)):
         faq_yaml = faq_tool.render_faq_yaml(await faq_tool.get_faq_entries())
+    else:
+        faq_yaml = ""
 
     # 7) Guards críticos.
     guard_outcome = guards_mod.apply_guards(
@@ -138,12 +196,14 @@ async def _run_turn_inner(contact_id: str, message_text: str, phone: str | None)
         inventory=inventory,
         guard_outcome=guard_outcome,
         faq_yaml=faq_yaml,
+        historico_recente=history_text,
     )
 
     # 10) Envia bolhas (mídia primeiro, depois texto com sleep humano).
     await _send_bubbles(contact_id, result)
     state.greeted = True
     if result.cards:
+        state.lineup_apresentado = True
         state.models_shown = list(
             dict.fromkeys([*state.models_shown, *(d.lower() for d in (result.decision.modelos_selecionados if result.decision else []))])
         )

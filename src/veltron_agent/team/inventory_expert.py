@@ -15,37 +15,46 @@ from veltron_agent.config import settings
 from veltron_agent.team.schemas import InventoryDecision
 
 EXPERT_SYSTEM = """\
-Você é o ESPECIALISTA DE INVENTÁRIO da Veltron (não fala com o lead). Decide quais \
-modelos e mídias apresentar, dado o inventário e o perfil do lead.
+Você é o ESPECIALISTA DE INVENTÁRIO da Veltron (não fala com o lead). Decide, de forma
+CONSULTIVA, quais modelos apresentar — casando a FICHA TÉCNICA com a FINALIDADE do lead.
 
 Regras:
-- Use SOMENTE ids presentes no inventário fornecido. NUNCA invente modelo/id.
-- Só selecione modelos com "disponivel": true.
-- action: "mostrar_lista" (visão geral), "mostrar_card" (1-2 modelos focados), \
-"enviar_foto"/"enviar_video" (quando o lead pede mídia), "nao_mostrar" (quando \
-ainda falta qualificar ou nada se aplica).
-- Para foto/vídeo, preencha enviar_fotos_de / enviar_videos_de com os ids.
-- Não escreva preço nem specs em texto_sugerido — os cards saem de template.
-- texto_sugerido: só uma orientação curta de contexto p/ o redator (opcional).
+- Use SOMENTE ids presentes no inventário. NUNCA invente modelo/id. Só "disponivel": true.
+- RECOMENDE 2-3 modelos que MELHOR servem à finalidade, NUNCA despeje todos. Para cada um
+  preencha `recomendacoes:[{id, motivo}]` — motivo = porquê CURTO que casa com a intenção
+  (use a ficha: carga, autonomia, velocidade, extras). Espelhe os mesmos ids em
+  `modelos_selecionados`. Use action="mostrar_card".
+- Casamento por finalidade:
+  * trabalho/entrega → priorize carga alta, baú, autonomia, robustez (2 pessoas, ré/park).
+  * uso_proprio/dia-a-dia → custo-benefício e agilidade.
+  * lazer → velocidade/conforto/conectividade.
+- action="mostrar_lista" SÓ para revenda ou quando o lead pede visão geral de tudo.
+- "enviar_foto"/"enviar_video": quando o lead pede mídia (enviar_fotos_de/_videos_de).
+- "nao_mostrar": ainda falta qualificar ou nada se aplica.
+- NÃO escreva preço/specs em texto_sugerido — cards e o redator cuidam disso.
 
 Responda no schema InventoryDecision.
 """
 
 
-def _build_user_prompt(inventory: list[dict[str, Any]], perfil: str | None, ctx: str) -> str:
+def _build_user_prompt(
+    inventory: list[dict[str, Any]], perfil: str | None, finalidade: str | None, ctx: str
+) -> str:
     enxuto = [
         {
             "id": m["id"],
             "modelo": m["modelo"],
             "disponivel": m["disponivel"],
+            "ficha_tecnica": m.get("ficha_tecnica") or {},
             "tem_foto": bool(m.get("fotos")),
             "tem_video": bool(m.get("videos")),
         }
         for m in inventory
     ]
     return (
-        f"PERFIL DO LEAD: {perfil or 'desconhecido'}\n\n"
-        f"INVENTÁRIO (ids válidos):\n{json.dumps(enxuto, ensure_ascii=False)}\n\n"
+        f"PERFIL DO LEAD: {perfil or 'desconhecido'}\n"
+        f"FINALIDADE DO LEAD: {finalidade or 'desconhecida'}\n\n"
+        f"INVENTÁRIO (ids válidos + ficha):\n{json.dumps(enxuto, ensure_ascii=False)}\n\n"
         f"CONTEXTO DO TURNO:\n{ctx}"
     )
 
@@ -56,7 +65,11 @@ def validate_inventory_decision(
     """Blindagem de ID: filtra ids inexistentes; degrada action sem modelo válido."""
     valid = {v.lower() for v in valid_ids}
     d = decision.model_copy(deep=True)
+    d.recomendacoes = [r for r in d.recomendacoes if r.id.lower() in valid]
     d.modelos_selecionados = [m for m in d.modelos_selecionados if m.lower() in valid]
+    # Sincroniza: se veio recomendações mas não selecionados, deriva os ids.
+    if d.recomendacoes and not d.modelos_selecionados:
+        d.modelos_selecionados = [r.id for r in d.recomendacoes]
     d.enviar_fotos_de = [m for m in d.enviar_fotos_de if m.lower() in valid]
     d.enviar_videos_de = [m for m in d.enviar_videos_de if m.lower() in valid]
 
@@ -74,10 +87,11 @@ async def run_inventory_expert(
     inventory: list[dict[str, Any]],
     perfil: str | None,
     context: str,
+    finalidade: str | None = None,
 ) -> InventoryDecision:
     """Chama o ModeloExpert com validação blindada + 1 retry. Falha → nao_mostrar."""
     valid_ids = {m["id"] for m in inventory}
-    user = _build_user_prompt(inventory, perfil, context)
+    user = _build_user_prompt(inventory, perfil, finalidade, context)
 
     last_exc: Exception | None = None
     for _ in range(2):  # tentativa + 1 retry

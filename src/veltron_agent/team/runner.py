@@ -12,10 +12,11 @@ from typing import Any
 from unidecode import unidecode
 
 from veltron_agent.agent import question_planner as qp
+from veltron_agent.agent import templates
 from veltron_agent.agent.guards import GuardOutcome
 from veltron_agent.agent.schemas import SessionState, StateUpdate
 from veltron_agent.config import settings
-from veltron_agent.team import inventory_expert, vera
+from veltron_agent.team import editor, inventory_expert, vera
 from veltron_agent.team.schemas import BubbleSequence, InventoryDecision
 
 _INVENTORY_TOPICS = {"ver_outros_modelos", "pedido_foto", "pedido_video"}
@@ -33,6 +34,12 @@ def detect_inventory_signal(
     if _INVENTORY_TOPICS & set(update.topics):
         return True
     if not state.greeted and state.modelo_origem:
+        return True
+    # Proativo: só após qualificar perfil E finalidade (1-2 respostas reais),
+    # e se o lineup ainda não foi apresentado.
+    perfil = update.collected.perfil or state.collected.perfil
+    finalidade = update.collected.finalidade or state.collected.finalidade
+    if perfil and finalidade and not state.lineup_apresentado:
         return True
     low = unidecode(user_text or "").lower()
     return any(unidecode(n).lower() in low for n in model_names if n)
@@ -55,6 +62,7 @@ async def run_team_turn(
     inventory: list[dict[str, Any]],
     guard_outcome: GuardOutcome,
     faq_yaml: str = "",
+    historico_recente: str = "",
 ) -> TurnResult:
     """Gera a resposta ao lead. Endereço (forced_text) curto-circuita o time."""
     # Guard de endereço supremo: responde só o texto seguro, sem cards.
@@ -62,8 +70,7 @@ async def run_team_turn(
         return TurnResult(bubbles=[guard_outcome.forced_text])
 
     perfil = update.collected.perfil or state.collected.perfil
-    price = guard_outcome.price
-    price_ok = price is not None and price.visibility in ("varejo", "atacado")
+    finalidade = update.collected.finalidade or state.collected.finalidade
 
     decision: InventoryDecision | None = None
     cards: list[str] = []
@@ -73,17 +80,24 @@ async def run_team_turn(
     signal = detect_inventory_signal(
         state, update, user_text, [m["modelo"] for m in inventory]
     )
-    # Só mostra cards se há sinal E o preço pode ser exposto (perfil definido).
-    if signal and price_ok:
+    # Mostra modelos quando há sinal E perfil é conhecido. O preço é por perfil
+    # no template (consumidor→varejo, lojista→"consultar"), nunca vaza.
+    if signal and perfil:
         decision = await inventory_expert.run_inventory_expert(
-            inventory=inventory, perfil=perfil, context=user_text
+            inventory=inventory, perfil=perfil, context=user_text, finalidade=finalidade
         )
-        cards = inventory_expert.render_cards_from_decision(decision, inventory, perfil)
+        # Recomendação (mostrar_card) → Vera apresenta consultivo por TEXTO, sem
+        # ficha-template. Só lista (revenda/visão geral) usa o template enxuto.
+        if decision.action == "mostrar_lista":
+            cards = inventory_expert.render_cards_from_decision(decision, inventory, perfil)
         fotos, videos = inventory_expert.collect_media(decision, inventory)
 
-    has_cards = bool(cards or fotos or videos)
+    recomendados = _modelos_recomendados(decision, inventory, perfil)
+    # "Apresentando modelos" = tem card/mídia OU recomendações consultivas no texto.
+    has_cards = bool(cards or fotos or videos or recomendados)
 
     next_field = qp.plan_next_question(state)
+    foco = _modelo_em_foco(state, update, user_text, inventory, perfil)
     seq = await vera.run_vera(
         state_summary=_state_summary(state, update),
         has_cards=has_cards,
@@ -93,7 +107,22 @@ async def run_team_turn(
         already_greeted=state.greeted,
         tom_turno=_tom_turno(update.sentiment),
         last_user_text=user_text,
+        modelo_em_foco=foco,
+        modelos_recomendados=recomendados,
     )
+    # 2º passe: editor de estilo (humaniza, anti-papagaio). Estilo only, nunca fato.
+    seq = await editor.run_editor(
+        rascunho=seq,
+        last_user_text=user_text,
+        historico_recente=historico_recente,
+        modelo_em_foco=foco,
+        modelos_recomendados=recomendados,
+        has_cards=has_cards,
+        faq_yaml=faq_yaml,
+        sentiment=update.sentiment,
+        already_greeted=state.greeted,
+    )
+    # Rede determinística final (corta o que o editor deixar passar).
     seq = vera.enforce_card_contract(seq, has_cards)
     seq = vera.enforce_no_repeat_greeting(seq, state.greeted)
 
@@ -128,6 +157,73 @@ def _tom_turno(sentiment: str) -> str:
     if sentiment == "positivo":
         return "entusiasmado"
     return "neutro"
+
+
+def _resolve_focus_model(
+    state: SessionState,
+    update: StateUpdate,
+    user_text: str,
+    inventory: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Modelo em foco: citado na msg > modelo_interesse coletado. None se nenhum."""
+    low = unidecode(user_text or "").lower()
+    for m in inventory:
+        nome = m.get("modelo") or ""
+        if nome and unidecode(nome).lower() in low:
+            return m
+    mi = update.collected.modelo_interesse or state.collected.modelo_interesse
+    if mi:
+        mi_norm = unidecode(mi).lower()
+        for m in inventory:
+            if unidecode(m.get("modelo") or "").lower() == mi_norm:
+                return m
+    return None
+
+
+def _modelo_em_foco(
+    state: SessionState,
+    update: StateUpdate,
+    user_text: str,
+    inventory: list[dict[str, Any]],
+    perfil: str | None,
+) -> dict[str, Any] | None:
+    """Ficha (preço por perfil + specs) do modelo em foco, p/ Vera responder.
+
+    Preço SEMPRE presente (consumidor/None→varejo, lojista→atacado ou "consultar"),
+    pra Vera nunca inventar valor. Fonte de verdade — usa os números EXATOS da base.
+    """
+    m = _resolve_focus_model(state, update, user_text, inventory)
+    if not m:
+        return None
+    return {
+        "modelo": m.get("modelo"),
+        "preco": templates._fmt_price(templates.price_for_profile(m, perfil)),
+        "cores": m.get("cores") or [],
+        "ficha_tecnica": m.get("ficha_tecnica") or {},
+    }
+
+
+def _modelos_recomendados(
+    decision: InventoryDecision | None,
+    inventory: list[dict[str, Any]],
+    perfil: str | None,
+) -> list[dict[str, Any]]:
+    """Recomendações consultivas p/ Vera enquadrar: modelo + preço + porquê + ficha."""
+    if not decision or not decision.recomendacoes:
+        return []
+    by_id = {m["id"].lower(): m for m in inventory}
+    out: list[dict[str, Any]] = []
+    for r in decision.recomendacoes:
+        m = by_id.get(r.id.lower())
+        if not m:
+            continue
+        out.append({
+            "modelo": m.get("modelo"),
+            "preco": templates._fmt_price(templates.price_for_profile(m, perfil)),
+            "motivo": r.motivo,
+            "ficha_tecnica": m.get("ficha_tecnica") or {},
+        })
+    return out
 
 
 def _state_summary(state: SessionState, update: StateUpdate) -> dict[str, Any]:

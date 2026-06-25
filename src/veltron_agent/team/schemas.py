@@ -19,11 +19,19 @@ class ModeloSelecionado(BaseModel):
     modelo: str
 
 
+class Recomendacao(BaseModel):
+    """Modelo recomendado + o PORQUÊ serve à finalidade do lead (tom consultivo)."""
+
+    id: str
+    motivo: str = ""  # curto: por que esse modelo casa com a intenção do lead
+
+
 class InventoryDecision(BaseModel):
     """Decisão do ModeloExpert — quais modelos/mídia mostrar."""
 
     action: InventoryAction = "nao_mostrar"
     modelos_selecionados: list[str] = Field(default_factory=list)  # ids
+    recomendacoes: list[Recomendacao] = Field(default_factory=list)  # consultivo
     enviar_fotos_de: list[str] = Field(default_factory=list)  # ids
     enviar_videos_de: list[str] = Field(default_factory=list)  # ids
     texto_sugerido: str = ""
