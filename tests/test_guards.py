@@ -71,6 +71,31 @@ def test_apply_guards_fora_escopo_handoff():
     assert out.price.handoff is True
 
 
+def test_apply_guards_atacado_incompleto_qualifica_sem_escalar():
+    # Lojista pergunta preço de atacado com funil incompleto → NÃO escala, qualifica.
+    state = SessionState(collected=Collected(perfil="lojista"))
+    upd = StateUpdate(topics=["revenda_atacado"], collected=Collected(perfil="lojista"))
+    out = guards.apply_guards(state, upd, "quais são os valores?")
+    assert out.terminal_reason is None
+    assert out.price.visibility == "nenhum"
+    assert out.price.handoff is False
+
+
+def test_apply_guards_atacado_completo_qualificado_handoff():
+    # Funil lojista completo + atacado → escala qualificado p/ fechar atacado.
+    state = SessionState(
+        collected=Collected(
+            perfil="lojista",
+            cnpj="12.345.678/0001-90",
+            ja_trabalha_motos=True,
+            quantidade_unidades=10,
+        )
+    )
+    upd = StateUpdate(topics=["revenda_atacado"], collected=Collected(perfil="lojista"))
+    out = guards.apply_guards(state, upd, "fechou, quais os valores?")
+    assert out.terminal_reason == "qualificado_handoff"
+
+
 # --- 7.3 anti-invenção ---
 
 

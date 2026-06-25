@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from unidecode import unidecode
 
-from veltron_agent.agent.schemas import SessionState, StateUpdate
+from veltron_agent.agent.schemas import SessionState, StateUpdate, compute_missing
 
 # --- Textos seguros canned (PRD §6.1/6.2/6.6) ---
 
@@ -203,13 +203,24 @@ def apply_guards(
         out.ai_identity_text = AI_IDENTITY_TEXT
 
     # 7.2 preço por perfil.
-    negociacao = "fora_escopo" in update.topics or "revenda_atacado" in update.topics
+    perfil = update.collected.perfil or state.collected.perfil
+    fora_escopo = "fora_escopo" in update.topics
+    atacado = "revenda_atacado" in update.topics
     out.price = price_visibility(
-        update.collected.perfil or state.collected.perfil,
+        perfil,
         modelo_confirmado=update.collected.modelo_interesse_confirmado
         or state.collected.modelo_interesse_confirmado,
-        negociacao=negociacao,
+        negociacao=fora_escopo,  # fora de escopo → handoff imediato.
     )
+    # Atacado/revenda: qualifica o lojista ANTES de escalar (opção 2).
+    if atacado and not fora_escopo:
+        if perfil == "lojista" and not compute_missing(state.collected):
+            # Funil lojista completo → escala qualificado p/ Priscila fechar atacado.
+            out.terminal_reason = out.terminal_reason or "qualificado_handoff"
+            out.handoff_reason = out.handoff_reason or "fechar condição de atacado"
+        else:
+            # Ainda qualificando: suprime preço (consultar), segue o funil sem escalar.
+            out.price = PriceDecision("nenhum")
     if out.price.handoff:
         out.terminal_reason = out.terminal_reason or "handoff_solicitado"
         out.handoff_reason = out.handoff_reason or out.price.handoff_reason
