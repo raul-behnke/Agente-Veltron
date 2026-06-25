@@ -86,9 +86,12 @@ async def run_team_turn(
         decision = await inventory_expert.run_inventory_expert(
             inventory=inventory, perfil=perfil, context=user_text, finalidade=finalidade
         )
-        # Recomendação (mostrar_card) → Vera apresenta consultivo por TEXTO, sem
-        # ficha-template. Só lista (revenda/visão geral) usa o template enxuto.
-        if decision.action == "mostrar_lista":
+        # Recomendação consultiva (mostrar_card + recomendacoes) → Vera apresenta
+        # por TEXTO, sem ficha-template. Lista (revenda/visão geral) → template
+        # enxuto. Ficha focada (lead pede specs de 1 modelo, SEM recomendação) →
+        # card estruturado determinístico (emoji/quebras de linha).
+        ficha_focada = decision.action == "mostrar_card" and not decision.recomendacoes
+        if decision.action == "mostrar_lista" or ficha_focada:
             cards = inventory_expert.render_cards_from_decision(decision, inventory, perfil)
         fotos, videos = inventory_expert.collect_media(decision, inventory)
 

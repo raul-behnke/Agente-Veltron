@@ -7,13 +7,13 @@ from __future__ import annotations
 
 from typing import Any
 
-# Rótulos da ficha técnica na ordem de exibição.
+# Rótulos da ficha técnica na ordem de exibição (emoji + label).
 _FICHA_LABELS = [
-    ("potencia", "Motor"),
-    ("bateria", "Bateria"),
-    ("autonomia", "Autonomia"),
-    ("velocidade", "Velocidade"),
-    ("carga_util", "Carga útil"),
+    ("potencia", "⚙️", "Motor"),
+    ("bateria", "🔋", "Bateria"),
+    ("autonomia", "🛣️", "Autonomia"),
+    ("velocidade", "⚡", "Velocidade"),
+    ("carga_util", "📦", "Carga útil"),
 ]
 
 
@@ -32,23 +32,38 @@ def _fmt_price(value: int | None) -> str:
 
 
 def render_model_card(model: dict[str, Any], perfil: str | None = None) -> str:
-    """Card de um modelo: nome, preço (por perfil), cores, ficha técnica."""
-    linhas = [f"*{model['modelo']}*", f"Valor: {_fmt_price(price_for_profile(model, perfil))}"]
+    """Card estruturado de um modelo: cabeçalho, preço/cores, ficha técnica.
 
+    Layout WhatsApp: blocos separados por linha em branco, emoji por campo e
+    quebras de linha pra leitura fácil no chat.
+    """
+    blocos: list[str] = []
+
+    # Cabeçalho.
+    blocos.append(f"🛵 *{model['modelo']}*")
+
+    # Bloco preço + cores.
+    cabecalho = [f"💰 *Valor:* {_fmt_price(price_for_profile(model, perfil))}"]
     cores = model.get("cores") or []
     if cores:
-        linhas.append(f"Cores: {', '.join(cores)}")
+        cabecalho.append(f"🎨 *Cores:* {', '.join(cores)}")
+    blocos.append("\n".join(cabecalho))
 
+    # Bloco ficha técnica.
     ficha = model.get("ficha_tecnica") or {}
-    for key, label in _FICHA_LABELS:
-        val = ficha.get(key)
-        if val:
-            linhas.append(f"{label}: {val}")
+    specs = [
+        f"{emoji} {label}: {ficha[key]}"
+        for key, emoji, label in _FICHA_LABELS
+        if ficha.get(key)
+    ]
+    if specs:
+        blocos.append("📋 *Ficha técnica*\n" + "\n".join(specs))
 
     obs = model.get("observacao")
     if obs:
-        linhas.append(obs)
-    return "\n".join(linhas)
+        blocos.append(f"ℹ️ {obs}")
+
+    return "\n\n".join(blocos)
 
 
 def render_model_list(models: list[dict[str, Any]], perfil: str | None = None) -> str:

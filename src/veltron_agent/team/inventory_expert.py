@@ -28,6 +28,9 @@ Regras:
   * trabalho/entrega → priorize carga alta, baú, autonomia, robustez (2 pessoas, ré/park).
   * uso_proprio/dia-a-dia → custo-benefício e agilidade.
   * lazer → velocidade/conforto/conectividade.
+- FICHA FOCADA: se o lead pede a ficha/specs/detalhes de UM modelo específico ("manda a
+  ficha da X11", "specs da X14"), use action="mostrar_card" com SÓ esse id em
+  `modelos_selecionados` e DEIXE `recomendacoes` VAZIA — isso renderiza o card estruturado.
 - action="mostrar_lista" SÓ para revenda ou quando o lead pede visão geral de tudo.
 - "enviar_foto"/"enviar_video": quando o lead pede mídia (enviar_fotos_de/_videos_de).
 - "nao_mostrar": ainda falta qualificar ou nada se aplica.
