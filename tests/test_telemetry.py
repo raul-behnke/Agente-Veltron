@@ -38,7 +38,20 @@ async def test_flush_emits_cost_events(db):
     evs = await events.recent_events("ct-1")
     assert len(evs) == 2
     types = {e.event_type for e in evs}
-    assert types == {"llm_call", "whisper_transcription"}
+    assert types == {"LLM_CALL", "WHISPER_TRANSCRIPTION"}
     assert all(e.cost_usd > 0 for e in evs)
+    # envelope canônico: cursor id + schema_version
+    assert all(e.id is not None for e in evs)
+    assert all(e.schema_version == 1 for e in evs)
+    # payload canônico (§3.1/§3.2): tokens crus + custo + versão de pricing
+    llm = next(e for e in evs if e.event_type == "LLM_CALL")
+    assert llm.payload["input_tokens"] == 1000
+    assert llm.payload["output_tokens"] == 500
+    assert llm.payload["total_tokens"] == 1500
+    assert llm.payload["cost_brl"] > 0
+    assert llm.payload["pricing_version"] == events.PRICING_VERSION
+    assert llm.payload["usd_brl_rate"] == 5.40
+    wsp = next(e for e in evs if e.event_type == "WHISPER_TRANSCRIPTION")
+    assert wsp.payload["audio_seconds"] == 30
     # sink drenado
     assert usage_sink.drain() == []

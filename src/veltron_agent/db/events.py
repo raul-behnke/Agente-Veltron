@@ -10,6 +10,9 @@ from veltron_agent.config import settings
 from veltron_agent.db.engine import get_session_factory
 from veltron_agent.db.models import AgentEvent, Pricing
 
+# Versão da tabela de pricing (contrato §3.1/§3.2). Bump ao alterar DEFAULT_PRICING.
+PRICING_VERSION = "2026-07-08"
+
 # Preços de referência (USD). Tokens: por 1M. Whisper: por minuto de áudio.
 DEFAULT_PRICING: dict[tuple[str, str], float] = {
     ("gpt-4o-mini", "input"): 0.15,
@@ -74,9 +77,19 @@ async def emit_event(
     occurred_at: datetime | None = None,
 ) -> AgentEvent:
     """Insere um agent_event. Calcula custo se `model` for fornecido."""
+    payload = dict(payload or {})
     if model:
         cost_usd, cost_brl = await compute_cost(
             model, prompt_tokens, completion_tokens, whisper_seconds
+        )
+        # Contrato §3.1/§3.2 — Hub reconcilia via tokens crus (já no payload) +
+        # custo/câmbio/versão calculados aqui no agente.
+        payload.update(
+            model=model,
+            cost_usd=cost_usd,
+            cost_brl=cost_brl,
+            usd_brl_rate=settings.usd_to_brl,
+            pricing_version=PRICING_VERSION,
         )
     else:
         cost_usd = cost_brl = 0.0
@@ -89,7 +102,7 @@ async def emit_event(
         contact_id=contact_id,
         conversation_id=conversation_id,
         occurred_at=occurred_at or datetime.now(UTC),
-        payload=payload or {},
+        payload=payload,
         model=model,
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,

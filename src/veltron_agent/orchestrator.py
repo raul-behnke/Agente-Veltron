@@ -234,12 +234,30 @@ async def _flush_usage_events(contact_id: str, conversation_id: str | None) -> N
         usage_sink.drain()
         return
     for rec in usage_sink.drain():
+        is_whisper = rec.component == "whisper"
+        # Payload canônico (contrato §3.1/§3.2). Tokens crus p/ o Hub reconciliar;
+        # emit_event injeta model/cost/usd_brl_rate/pricing_version.
+        if is_whisper:
+            payload = {
+                "component": rec.component,
+                "audio_seconds": rec.audio_seconds or 0.0,
+                "latency_ms": rec.latency_ms,
+            }
+        else:
+            payload = {
+                "component": rec.component,
+                "input_tokens": rec.tokens_input,
+                "output_tokens": rec.tokens_output,
+                "total_tokens": rec.tokens_total,
+                "reasoning_tokens": rec.reasoning_tokens,
+                "latency_ms": rec.latency_ms,
+            }
         try:
             await events_db.emit_event(
-                "whisper_transcription" if rec.component == "whisper" else "llm_call",
+                "WHISPER_TRANSCRIPTION" if is_whisper else "LLM_CALL",
                 contact_id=contact_id,
                 conversation_id=conversation_id,
-                payload={"component": rec.component, "latency_ms": rec.latency_ms},
+                payload=payload,
                 model=rec.model,
                 prompt_tokens=rec.tokens_input,
                 completion_tokens=rec.tokens_output,

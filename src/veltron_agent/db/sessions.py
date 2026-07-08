@@ -2,10 +2,18 @@
 from __future__ import annotations
 
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from veltron_agent.db.engine import get_engine, get_session_factory
 from veltron_agent.db.models import Base, Session
+
+# Migração idempotente p/ tabelas agent_events já existentes em produção
+# (create_all não altera colunas de tabelas pré-existentes). Só Postgres.
+_AGENT_EVENTS_MIGRATIONS = (
+    "ALTER TABLE agent_events ADD COLUMN IF NOT EXISTS id BIGSERIAL",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_agent_events_id ON agent_events(id)",
+    "ALTER TABLE agent_events ADD COLUMN IF NOT EXISTS schema_version INT NOT NULL DEFAULT 1",
+)
 
 
 async def init_schema() -> None:
@@ -13,6 +21,9 @@ async def init_schema() -> None:
     engine = get_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if engine.dialect.name == "postgresql":
+            for stmt in _AGENT_EVENTS_MIGRATIONS:
+                await conn.execute(text(stmt))
 
 
 async def load(contact_id: str) -> Session | None:

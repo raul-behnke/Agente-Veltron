@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     DateTime,
     Float,
     Integer,
@@ -50,7 +51,17 @@ class AgentEvent(Base):
 
     __tablename__ = "agent_events"
 
-    event_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    # Cursor incremental p/ export do Hub (WHERE id > since ORDER BY id ASC).
+    # BigInteger PK -> BIGSERIAL no Postgres, INTEGER autoincrement no sqlite.
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer(), "sqlite"),
+        primary_key=True,
+        autoincrement=True,
+    )
+    event_id: Mapped[str] = mapped_column(
+        String(36), nullable=False, unique=True, index=True
+    )
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     event_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     client: Mapped[str] = mapped_column(String(64), nullable=False)
     agent: Mapped[str] = mapped_column(String(64), nullable=False)
