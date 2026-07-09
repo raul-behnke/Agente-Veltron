@@ -27,6 +27,10 @@ services:
         condition: service_healthy
     expose:
       - "8000"
+    # Publica em loopback p/ o nginx do HOST (edge real da VPS) proxyar
+    # veltron.appzoi.com.br -> 127.0.0.1:8006. Não expõe o app publicamente.
+    ports:
+      - "127.0.0.1:8006:8000"
     restart: unless-stopped
 
   nginx:
